@@ -80,8 +80,7 @@ var FiltersDialog = {
     # @return void
     #
     _buildLayout: func() {
-        var label = canvas.gui.widgets.Label.new(parent: me._group, cfg: { wordWrap: true })
-            .setText("Select which elements should be displayed");
+        var label = me._widget.getLabel("Select which elements should be displayed", true);
 
         me._vbox.setContentsMargin(me.PADDING);
         me._vbox.addItem(label);
