@@ -38,7 +38,7 @@ var FiltersDialog = {
                 FiltersDialog,
                 PersistentDialog.new(
                     width : 210,
-                    height: 340,
+                    height: 360,
                     title : "Nasal Browser Filters",
                     resize: false,
                 ),
