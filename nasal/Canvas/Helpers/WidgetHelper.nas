@@ -135,10 +135,14 @@ var WidgetHelper = {
         var input = canvas.gui.widgets.LineEdit.new(me._context)
             .setText(text);
 
+        var eventName = g_FGVersion.greaterThanOrEqual('2024.2.0')
+            ? "editing-finished"
+            : "editingFinished";
+
         foreach (var param; params) {
             var type = typeof(param);
 
-               if (type == 'func')   input.listen("editingFinished", param);
+               if (type == 'func')   input.listen(eventName, param);
             elsif (type == 'scalar') input.setFixedSize(param, 28);
         }
 
