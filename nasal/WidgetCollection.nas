@@ -53,13 +53,18 @@ var WidgetCollection = {
     # @param  ghost  layout  Canvas layout.
     # @param  scalar  id
     # @param  mixed  value
+    # @param  bool  isBtnVisible
+    # @param  bool  isBtnEnable
     # @return vector
     #
-    addItem: func(layout, id, value) {
+    addItem: func(layout, id, value, isBtnVisible, isBtnEnable) {
         return append(me._widgets, {
             layout: layout,
             childId: id,
             childValue: value,
+            isVisible: true,
+            isBtnVisible: isBtnVisible,
+            isBtnEnable: isBtnEnable,
         });
     },
 
@@ -76,17 +81,55 @@ var WidgetCollection = {
         var item = me._widgets[index];
 
         me.getLabelByLayout(item.layout)
-            .setText(label)
-            .setColor(me._COLOR.DEFAULT);
+            .setText(label);
 
-        me.getButtonByLayout(item.layout)
-            .setVisible(isBtnVisible)
-            .setEnabled(isBtnEnable);
+        if (item.isBtnVisible != isBtnVisible or item.isBtnEnable != isBtnEnable) {
+            var button = me.getButtonByLayout(item.layout);
+            if (item.isBtnVisible != isBtnVisible) {
+                button.setVisible(isBtnVisible);
+                item.isBtnVisible = isBtnVisible;
+            }
 
-        item.layout.setVisible(true);
+            if (item.isBtnEnable != isBtnEnable) {
+                button.setEnabled(isBtnEnable);
+                item.isBtnEnable = isBtnEnable;
+            }
+        }
+
+        if (!item.isVisible) {
+            item.layout.setVisible(true);
+            item.isVisible = true;
+        }
 
         item.childId = id;
         item.childValue = value;
+    },
+
+    #
+    # @param  int  index
+    # @return void
+    #
+    hideItem: func(index) {
+        var item = me._widgets[index];
+        if (item.isVisible) {
+            item.layout.setVisible(false);
+            item.isVisible = false;
+        }
+    },
+
+    #
+    # Reset color of previously found label during search.
+    #
+    # @return void
+    #
+    resetFoundColor: func() {
+        if (me._foundIndex != nil) {
+            if (me._foundIndex < me.size()) {
+                me.getLabelByIndex(me._foundIndex).setColor(me._COLOR.DEFAULT);
+            }
+
+            me._foundIndex = nil;
+        }
     },
 
     #

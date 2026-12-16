@@ -66,10 +66,12 @@ var NasalBrowserDialog = {
         obj._vbox.addItem(obj._scrollArea, 1); # 2nd param = stretch
 
         obj._scrollLayout = canvas.VBoxLayout.new();
-        obj._scrollArea.setLayout(obj._scrollLayout);
 
         obj._alreadyDisplayed = false;
+        obj._prevChildrenSize = 0;
         obj._displayNamespaces();
+
+        obj._scrollArea.setLayout(obj._scrollLayout);
 
         obj._keyActions();
 
@@ -169,12 +171,14 @@ var NasalBrowserDialog = {
     _displayNamespaces: func {
         Profiler.start("_displayNamespaces");
 
+        me._widgets.resetFoundColor();
+
         me._handleScrollLayoutStretch(func {
             var children = me._nsCollection.getSortedChildren();
 
             var widgetsSize = me._widgets.size();
             var childrenSize = size(children);
-            var loopSize = widgetsSize > childrenSize ? widgetsSize : childrenSize;
+            var loopSize = me._prevChildrenSize > childrenSize ? me._prevChildrenSize : childrenSize;
 
             for (var i = 0; i < loopSize; i += 1) {
                 if (i < childrenSize) {
@@ -183,10 +187,11 @@ var NasalBrowserDialog = {
                     continue;
                 }
 
-                # Hide rest of widgets
-                me._widgets.getButtonByIndex(i).setVisible(false); # button
-                me._widgets.getLayout(i).setVisible(false);
+                # Hide rest of previously visible widgets
+                me._widgets.hideItem(i);
             }
+
+            me._prevChildrenSize = childrenSize;
         });
 
         Profiler.stop();
@@ -242,7 +247,7 @@ var NasalBrowserDialog = {
         hBox.addItem(button);
         hBox.addStretch(1);
 
-        me._widgets.addItem(hBox, id, value);
+        me._widgets.addItem(hBox, id, value, isClickable, isBtnEnable);
 
         me._scrollLayout.addItem(hBox);
     },
