@@ -17,6 +17,9 @@ var NasalBrowserDialog = {
     # Constants:
     #
     PADDING: 10,
+    ROW_HEIGHT_ESTIMATE: 30,
+    CHUNK_SIZE: 30,
+    CHUNK_INTERVAL: 0.05,
 
     #
     # Constructor.
@@ -67,11 +70,14 @@ var NasalBrowserDialog = {
 
         obj._scrollLayout = canvas.VBoxLayout.new();
 
+        obj._scrollArea.setLayout(obj._scrollLayout);
+
         obj._alreadyDisplayed = false;
         obj._prevChildrenSize = 0;
-        obj._displayNamespaces();
-
-        obj._scrollArea.setLayout(obj._scrollLayout);
+        obj._chunkTimer = Timer.singleShot(me.CHUNK_INTERVAL, obj, obj._displayNamespaces);
+        obj._pendingChildren = nil;
+        obj._pendingIndex = 0;
+        obj._pendingScrollPos = nil;
 
         obj._keyActions();
 
@@ -85,6 +91,7 @@ var NasalBrowserDialog = {
     # @override TransientDialog
     #
     del: func {
+        me._stopChunkTimer();
         me._filters.del();
 
         call(TransientDialog.del, [], me);
@@ -96,7 +103,7 @@ var NasalBrowserDialog = {
     # @return void
     #
     _updateFilters: func() {
-        me._displayNamespaces();
+        me._scheduleDisplayNamespaces();
     },
 
     #
@@ -106,18 +113,21 @@ var NasalBrowserDialog = {
         me._backBtn = me._widgetGroup.getButton("<", 28, func me._handleBackButton())
             .setEnabled(false);
 
-        var refreshBtn = me._widgetGroup.getButton("Refresh", func me._displayNamespaces());
+        var refreshBtn = me._widgetGroup.getButton("Refresh", func me._scheduleDisplayNamespaces());
 
         var filtersBtn = me._widgetGroup.getButton("Filters...", func g_FiltersDialog.show());
 
         var inputSearch = me._widgetGroup.getLineEdit("", 200, func(e) me._searchKey(e.detail.text))
             .setPlaceholder("Search...");
 
+        me._loadingLabel = me._widgetGroup.getLabel("Loading...");
+
         var hBoxCtrl = canvas.HBoxLayout.new();
         hBoxCtrl.addItem(me._backBtn);
         hBoxCtrl.addItem(refreshBtn);
         hBoxCtrl.addItem(filtersBtn);
         hBoxCtrl.addItem(inputSearch);
+        hBoxCtrl.addItem(me._loadingLabel);
         hBoxCtrl.addStretch(1);
 
         me._pathLabel = me._widgetGroup.getLabel(me._nsPath.get());
@@ -144,11 +154,7 @@ var NasalBrowserDialog = {
 
         me._pathLabel.setText(me._nsPath.get());
 
-        me._displayNamespaces();
-
-        if (prev != nil) {
-            me._scrollArea.scrollTo(prev.scrollX, prev.scrollY);
-        }
+        me._scheduleDisplayNamespaces(prev);
     },
 
     #
@@ -164,24 +170,47 @@ var NasalBrowserDialog = {
     },
 
     #
-    # Display current namespaces list.
+    # Clear list, show "Loading..." immediately, and schedule _displayNamespaces on next frame.
     #
+    # @param  hash|nil  pendingScrollPos  Optional scroll position to restore.
     # @return void
     #
-    _displayNamespaces: func {
+    _scheduleDisplayNamespaces: func(pendingScrollPos = nil) {
+        me._stopChunkTimer();
+        me._pendingScrollPos = pendingScrollPos;
+        me._widgets.resetFoundColor();
+        me._setLoadingText();
+        me._scrollContent.setVisible(false);
+
+        me._chunkTimer = Timer.singleShot(me.CHUNK_INTERVAL, me, func {
+            me._displayNamespaces(me._pendingScrollPos);
+        });
+    },
+
+    #
+    # Display current namespaces list.
+    #
+    # @param  hash|nil  pendingScrollPos  Optional scroll position to restore after all chunks are loaded.
+    # @return void
+    #
+    _displayNamespaces: func(pendingScrollPos = nil) {
         Profiler.start("_displayNamespaces");
 
+        me._stopChunkTimer();
+        me._pendingScrollPos = pendingScrollPos;
         me._widgets.resetFoundColor();
 
-        me._handleScrollLayoutStretch(func {
-            var children = me._nsCollection.getSortedChildren();
+        var children = me._nsCollection.getSortedChildren();
+        var childrenSize = size(children);
+        var initialCount = me._getInitialChunkSize(pendingScrollPos);
+        var firstBatchEnd = childrenSize < initialCount ? childrenSize : initialCount;
 
+        me._handleScrollLayoutStretch(func {
             var widgetsSize = me._widgets.size();
-            var childrenSize = size(children);
-            var loopSize = me._prevChildrenSize > childrenSize ? me._prevChildrenSize : childrenSize;
+            var loopSize = me._prevChildrenSize > firstBatchEnd ? me._prevChildrenSize : firstBatchEnd;
 
             for (var i = 0; i < loopSize; i += 1) {
-                if (i < childrenSize) {
+                if (i < firstBatchEnd) {
                     var child = children[i];
                     me._displayItem(i, widgetsSize, child.key, child.value);
                     continue;
@@ -191,10 +220,135 @@ var NasalBrowserDialog = {
                 me._widgets.hideItem(i);
             }
 
-            me._prevChildrenSize = childrenSize;
+            me._prevChildrenSize = firstBatchEnd;
         });
 
+        if (firstBatchEnd < childrenSize) {
+            me._setLoadingText(firstBatchEnd, childrenSize);
+            me._pendingChildren = children;
+            me._pendingIndex = firstBatchEnd;
+            me._chunkTimer = Timer.make(me.CHUNK_INTERVAL, me, me._processNextChunk);
+            me._chunkTimer.start();
+        } else {
+            me._clearLoadingText();
+        }
+
+        me._scrollArea.update();
+
+        if (me._pendingScrollPos != nil) {
+            me._applyPendingScrollPos();
+        } else {
+            me._scrollArea.scrollTo(0, 0);
+        }
+
+        me._scrollContent.setVisible(true);
+
         Profiler.stop();
+    },
+
+    #
+    # Calculate initial chunk size based on current window height and target scroll position.
+    #
+    # @param  hash|nil  pendingScrollPos
+    # @return int
+    #
+    _getInitialChunkSize: func(pendingScrollPos = nil) {
+        var height = me.getInnerHeight() or me._height;
+        var scrollY = pendingScrollPos != nil ? pendingScrollPos.scrollY : 0;
+        var visibleRows = int((scrollY + height) / me.ROW_HEIGHT_ESTIMATE) + 5;
+        return visibleRows > me.CHUNK_SIZE ? visibleRows : me.CHUNK_SIZE;
+    },
+
+    #
+    # Render next chunk of namespaces items.
+    #
+    # @return void
+    #
+    _processNextChunk: func() {
+        if (me._pendingChildren == nil) {
+            me._stopChunkTimer();
+            return;
+        }
+
+        var childrenSize = size(me._pendingChildren);
+        var end = me._pendingIndex + me.CHUNK_SIZE;
+        if (end > childrenSize) {
+            end = childrenSize;
+        }
+
+        me._handleScrollLayoutStretch(func {
+            var widgetsSize = me._widgets.size();
+
+            for (var i = me._pendingIndex; i < end; i += 1) {
+                var child = me._pendingChildren[i];
+                me._displayItem(i, widgetsSize, child.key, child.value);
+            }
+
+            me._prevChildrenSize = end;
+        });
+
+        me._pendingIndex = end;
+
+        me._scrollArea.update();
+
+        if (me._pendingIndex >= childrenSize) {
+            me._stopChunkTimer();
+            me._clearLoadingText();
+        } else {
+            me._setLoadingText(end, childrenSize);
+        }
+    },
+
+    #
+    # Set loading label text.
+    #
+    # @param  int|nil  loaded
+    # @param  int|nil  total
+    # @return void
+    #
+    _setLoadingText: func(loaded = nil, total = nil) {
+        if (loaded == nil or total == nil) {
+            me._loadingLabel.setText("Loading...");
+            return;
+        }
+
+        me._loadingLabel.setText(sprintf("Loading... (%d/%d)", loaded, total));
+    },
+
+    #
+    # Clear loading label text.
+    #
+    # @return void
+    #
+    _clearLoadingText: func() {
+        me._loadingLabel.setText("");
+    },
+
+    #
+    # Stop chunk timer and clear pending state.
+    #
+    # @return void
+    #
+    _stopChunkTimer: func() {
+        if (me._chunkTimer != nil) {
+            me._chunkTimer.stop();
+            me._chunkTimer = nil;
+        }
+
+        me._pendingChildren = nil;
+        me._pendingIndex = 0;
+    },
+
+    #
+    # Restore scroll position if pending.
+    #
+    # @return void
+    #
+    _applyPendingScrollPos: func() {
+        if (me._pendingScrollPos != nil) {
+            me._scrollArea.scrollTo(me._pendingScrollPos.scrollX, me._pendingScrollPos.scrollY);
+            me._pendingScrollPos = nil;
+        }
     },
 
     #
@@ -280,9 +434,7 @@ var NasalBrowserDialog = {
 
         me._pathLabel.setText(me._nsPath.get());
 
-        me._displayNamespaces();
-
-        me._scrollArea.scrollTo(0, 0);
+        me._scheduleDisplayNamespaces();
     },
 
     #
