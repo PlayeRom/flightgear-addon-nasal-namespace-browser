@@ -39,6 +39,7 @@ var NasalBrowserDialog = {
                     height: 750,
                     title : title,
                     resize: true,
+                    onResize: func { obj._updateBreadcrumb(); },
                 ),
             ],
         };
@@ -130,13 +131,120 @@ var NasalBrowserDialog = {
         hBoxCtrl.addItem(me._loadingLabel);
         hBoxCtrl.addStretch(1);
 
-        me._pathLabel = me._widgetGroup.getLabel(me._nsPath.get());
+        me._breadcrumbGroup = me._group.createChild("group");
+        me._widgetBreadcrumb = WidgetHelper.new(me._breadcrumbGroup);
+
+        me._breadcrumbBox = canvas.HBoxLayout.new();
+        me._breadcrumbBox.setSpacing(0);
+        me._breadcrumbBox.setContentsMargins(0, 0, 0, 0);
+
+        me._updateBreadcrumb();
 
         var vBox = canvas.VBoxLayout.new();
         vBox.addItem(hBoxCtrl);
-        vBox.addItem(me._pathLabel);
+        vBox.addItem(me._breadcrumbBox);
 
         return vBox;
+    },
+
+    #
+    # Rebuild breadcrumb buttons from current path, trimming oldest segments if wider than window.
+    #
+    # @return void
+    #
+    _updateBreadcrumb: func() {
+        while (me._breadcrumbBox.count() > 0) {
+            me._breadcrumbBox.takeAt(0);
+        }
+
+        me._breadcrumbGroup.removeAllChildren();
+
+        var items = me._nsPath.getItems();
+        var lastIndex = size(items) - 1;
+        var maxWidth = (me.getInnerWidth() or me._width) - me.PADDING * 2;
+        var startIndex = me._getBreadcrumbStartIndex(items, maxWidth);
+
+        if (startIndex > 0) {
+            var ellipsisBtn = me._widgetBreadcrumb.getButton("...", me._breadcrumbCallback(startIndex - 1))
+                .setFixedSize(33, 24);
+            me._breadcrumbBox.addItem(ellipsisBtn);
+        }
+
+        for (var i = startIndex; i <= lastIndex; i += 1) {
+            var item = items[i];
+            var prevType = i > 0 ? items[i - 1].type : nil;
+            var text = prevType == "vector" ? "[" ~ item.name ~ "]" : item.name ~ "";
+            var isLast = i == lastIndex;
+            var btn = isLast
+                ? me._widgetBreadcrumb.getButton(text).setEnabled(false)
+                : me._widgetBreadcrumb.getButton(text, me._breadcrumbCallback(i));
+
+            btn.setFixedSize(size(text) * 7 + 12, 24);
+            me._breadcrumbBox.addItem(btn);
+        }
+
+        me._breadcrumbBox.addStretch(1);
+    },
+
+    #
+    # Find first visible breadcrumb index that fits within maxWidth.
+    #
+    # @param  vector  items
+    # @param  double  maxWidth
+    # @return int
+    #
+    _getBreadcrumbStartIndex: func(items, maxWidth) {
+        var lastIndex = size(items) - 1;
+        var usedWidth = 0;
+        var ellipsisReserve = 33; # "..." button width
+        var startIndex = lastIndex;
+
+        for (var i = lastIndex; i >= 0; i -= 1) {
+            var prevType = i > 0 ? items[i - 1].type : nil;
+            var text = prevType == "vector" ? "[" ~ items[i].name ~ "]" : items[i].name ~ "";
+            var itemWidth = size(text) * 7 + 12;
+
+            var limit = i > 0
+                ? maxWidth - ellipsisReserve
+                : maxWidth;
+
+            if (i < lastIndex and usedWidth + itemWidth > limit) {
+                break;
+            }
+
+            usedWidth += itemWidth;
+            startIndex = i;
+        }
+
+        return startIndex;
+    },
+
+    #
+    # @param  int  index
+    # @return func
+    #
+    _breadcrumbCallback: func(index) {
+        return func me._goToBreadcrumb(index);
+    },
+
+    #
+    # Jump directly to selected breadcrumb node.
+    #
+    # @param  int  index
+    # @return void
+    #
+    _goToBreadcrumb: func(index) {
+        var prev = me._nsCollection.jumpToHistory(index);
+
+        me._nsPath.truncate(index);
+
+        if (!me._nsCollection.getHistorySize()) {
+            me._backBtn.setEnabled(false);
+        }
+
+        me._updateBreadcrumb();
+
+        me._scheduleDisplayNamespaces(prev);
     },
 
     #
@@ -152,7 +260,7 @@ var NasalBrowserDialog = {
             me._backBtn.setEnabled(false);
         }
 
-        me._pathLabel.setText(me._nsPath.get());
+        me._updateBreadcrumb();
 
         me._scheduleDisplayNamespaces(prev);
     },
@@ -432,7 +540,7 @@ var NasalBrowserDialog = {
 
         me._nsPath.push(childId, typeof(childValue));
 
-        me._pathLabel.setText(me._nsPath.get());
+        me._updateBreadcrumb();
 
         me._scheduleDisplayNamespaces();
     },

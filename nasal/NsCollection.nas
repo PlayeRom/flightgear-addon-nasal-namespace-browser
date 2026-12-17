@@ -55,10 +55,23 @@ var NsCollection = {
     # @return hash|nil  Removed element from history or nil if history was empty.
     #
     popHistory: func() {
-        var prev = nil;
-        if (size(me._history)) {
-            prev = pop(me._history);
+        return me.jumpToHistory(size(me._history) - 1);
+    },
+
+    #
+    # Jump to specific history index.
+    #
+    # @param  int  index  Target index in history.
+    # @return hash|nil  History element at given index or nil if out of range.
+    #
+    jumpToHistory: func(index) {
+        if (index < 0 or index >= size(me._history)) {
+            me._resetItems(nil);
+            return nil;
         }
+
+        var prev = me._history[index];
+        me._history = subvec(me._history, 0, index);
 
         me._resetItems(prev);
 

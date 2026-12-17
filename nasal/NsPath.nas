@@ -56,6 +56,25 @@ var NsPath = {
     },
 
     #
+    # Get path items vector.
+    #
+    # @return vector
+    #
+    getItems: func {
+        return me._path;
+    },
+
+    #
+    # Truncate path to given last index.
+    #
+    # @param  int  lastIndex
+    # @return void
+    #
+    truncate: func(lastIndex) {
+        me._path = subvec(me._path, 0, lastIndex + 1);
+    },
+
+    #
     # Get path as string.
     #
     # @return string
