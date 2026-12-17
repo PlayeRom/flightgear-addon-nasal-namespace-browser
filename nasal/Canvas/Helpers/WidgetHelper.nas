@@ -86,6 +86,26 @@ var WidgetHelper = {
     },
 
     #
+    # Create compact Button widget sized to its text.
+    #
+    # @param  string  text  Label of button.
+    # @param  func|nil  callback  Optional click callback.
+    # @param  int  height  Button height.
+    # @return ghost  Button widget.
+    #
+    getCompactButton: func(text, callback = nil, height = 24) {
+        var btn = callback != nil
+            ? me.getButton(text, callback)
+            : me.getButton(text);
+
+        var width = g_FGVersion.greaterThanOrEqual('2024.2.0')
+            ? btn.sizeHint()[0]
+            : size(text) * 7 + 12;
+
+        return btn.setFixedSize(width, height);
+    },
+
+    #
     # Create CheckBox widget.
     #
     # @param  string  text

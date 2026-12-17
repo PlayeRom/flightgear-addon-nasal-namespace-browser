@@ -165,8 +165,7 @@ var NasalBrowserDialog = {
         var startIndex = me._getBreadcrumbStartIndex(items, maxWidth);
 
         if (startIndex > 0) {
-            var ellipsisBtn = me._widgetBreadcrumb.getButton("...", me._breadcrumbCallback(startIndex - 1))
-                .setFixedSize(33, 24);
+            var ellipsisBtn = me._widgetBreadcrumb.getCompactButton("...", me._breadcrumbCallback(startIndex - 1));
             me._breadcrumbBox.addItem(ellipsisBtn);
         }
 
@@ -176,10 +175,9 @@ var NasalBrowserDialog = {
             var text = prevType == "vector" ? "[" ~ item.name ~ "]" : item.name ~ "";
             var isLast = i == lastIndex;
             var btn = isLast
-                ? me._widgetBreadcrumb.getButton(text).setEnabled(false)
-                : me._widgetBreadcrumb.getButton(text, me._breadcrumbCallback(i));
+                ? me._widgetBreadcrumb.getCompactButton(text).setEnabled(false)
+                : me._widgetBreadcrumb.getCompactButton(text, me._breadcrumbCallback(i));
 
-            btn.setFixedSize(size(text) * 7 + 12, 24);
             me._breadcrumbBox.addItem(btn);
         }
 
@@ -202,7 +200,7 @@ var NasalBrowserDialog = {
         for (var i = lastIndex; i >= 0; i -= 1) {
             var prevType = i > 0 ? items[i - 1].type : nil;
             var text = prevType == "vector" ? "[" ~ items[i].name ~ "]" : items[i].name ~ "";
-            var itemWidth = size(text) * 7 + 12;
+            var itemWidth = size(text) * 8 + 16;
 
             var limit = i > 0
                 ? maxWidth - ellipsisReserve
