@@ -67,7 +67,7 @@ var AboutDialog = {
 
         me._vbox.addItem(me._getLabel(g_Addon.name));
         me._vbox.addItem(me._getLabel(sprintf("version %s", g_Addon.version.str())));
-        me._vbox.addItem(me._getLabel("October 27, 2025"));
+        me._vbox.addItem(me._getLabel("December 17, 2026"));
 
         me._vbox.addStretch(1);
         me._vbox.addItem(me._getLabel("Written by:"));
